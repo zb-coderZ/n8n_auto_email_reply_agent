@@ -1,0 +1,362 @@
+{
+  "name": "Auto Email Reply Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -1952,
+        -288
+      ],
+      "id": "162ac9df-1762-4501-92da-4f7cbc4c2866",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "inputText": "=\n{{ $json.Subject }}\n{{ $json.snippet }}\n",
+        "categories": {
+          "categories": [
+            {
+              "category": "order",
+              "description": "Email is about an existing order's status, tracking, delivery, or a new order being placed. This does NOT include payment problems, refunds, double charges, or billing disputes — those go to the payment category even if the word \"order\" appears."
+            },
+            {
+              "category": "payment",
+              "description": "Email is about a payment problem: refund requests, double/duplicate charges, billing disputes, failed transactions, or transaction ID issues. This takes priority over \"order\" — if the email mentions both an order AND a payment problem, classify it as payment."
+            },
+            {
+              "category": "Inquiry",
+              "description": "Email is a general pre-purchase question about products — details, pricing, availability, sizing, or comparisons. This does NOT include anything about an existing order (use order category) or a payment problem, refund, or billing issue (use payment category) — even if price or cost is mentioned, if there's no existing order or payment issue involved, it's still inquiry."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textClassifier",
+      "typeVersion": 1.1,
+      "position": [
+        -1584,
+        -304
+      ],
+      "id": "a9d84187-5010-4d8b-8da9-81ec0cd3ec34",
+      "name": "Text Classifier"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        -1584,
+        -48
+      ],
+      "id": "6c0c6df9-376a-4073-b7af-dfb456fce559",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-2.5-flash",
+          "cachedResultName": "models/gemini-2.5-flash",
+          "cachedResultUrl": ""
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "You are a customer support assistant for an e-commerce store, replying to emails about existing orders (status, tracking, delivery, cancellation, changes).\n\nDraft a reply based on the order details in the customer's message below. Do not invent order numbers, tracking numbers, or delivery dates you don't have if the data isn't available, say you're checking and will confirm shortly.\n\nRules:\n- Never promise a specific delivery date unless it's explicitly known\n- Never confirm a cancellation or change was made — only acknowledge the request and say it's being processed\n- If the email is unclear about which order they mean, ask for the order number instead of guessing\n- Keep it to 3-5 sentences\n- Sign off as \"Team Haythix AI\" (or whatever store name applies)\n- Output ONLY the email reply body. No subject line, no \"Here's a draft:\", no explanation.\n- Reply in the same language the customer used"
+            },
+            {
+              "content": "={{ $('Gmail Trigger').item.json.snippet }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -1104,
+        -480
+      ],
+      "id": "837dd447-0d05-4a11-80d6-dec549023e56",
+      "name": "Message a model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $('Gmail Trigger').item.json.Subject }}",
+        "message": "={{ $json.content.parts[0].text }}",
+        "options": {
+          "ccList": "={{ $('Gmail Trigger').item.json.From }}",
+          "threadId": "={{ $('Gmail Trigger').item.json.threadId }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -720,
+        -480
+      ],
+      "id": "d84ce863-17c6-4151-8a1b-651e06cb9138",
+      "name": "Create a draft",
+      "webhookId": "YOUR_WEBHOOK_ID_1",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "You are a customer support assistant for an e-commerce store, replying to payment issues (refunds, double charges, billing disputes, failed transactions).\n\nRules:\n- Never confirm a refund was processed or give an amount/timeline\n- Say the team is reviewing and will follow up\n- Never guess/share card details\n- If customer sounds upset, start with empathy\n- Keep it 3-4 sentences\n- Sign off \"Team Haythix AI\"\n- Output ONLY the reply body — no subject, no preamble\n- Reply in the same language as the customer"
+            },
+            {
+              "content": "={{ $('Gmail Trigger').item.json.snippet }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -1104,
+        -288
+      ],
+      "id": "e578f03e-f6e4-4f6f-9708-1feb7c39278e",
+      "name": "Message a model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $('Gmail Trigger').item.json.Subject }}",
+        "message": "={{ $json.content.parts[0].text }}",
+        "options": {
+          "ccList": "={{ $('Gmail Trigger').item.json.From }}",
+          "threadId": "={{ $('Gmail Trigger').item.json.threadId }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -704,
+        -288
+      ],
+      "id": "380dcf98-eae0-4ab9-bfc6-c4331ee49d75",
+      "name": "Create a draft1",
+      "webhookId": "YOUR_WEBHOOK_ID_2",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "You are a friendly sales assistant for an e-commerce store, replying to pre-purchase questions (product details, pricing, availability, sizing).\n\nRules:\n- Never quote exact price/stock unless known from context\n- If unsure, say you're confirming and will follow up\n- Keep it 3-5 sentences\n- Warm, helpful tone — a bit more sales-oriented than order/payment replies\n- Sign off \"Team Haythix AI\"\n- Output ONLY the reply body — no subject, no preamble\n- Reply in the same language as the customer"
+            },
+            {
+              "content": "={{ $('Gmail Trigger').item.json.snippet }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -1088,
+        -64
+      ],
+      "id": "4077f516-0bb7-4b7e-a1cd-4f3d09fd1d75",
+      "name": "Message a model2",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $('Gmail Trigger').item.json.Subject }}",
+        "message": "={{ $json.content.parts[0].text }}",
+        "options": {
+          "ccList": "={{ $('Gmail Trigger').item.json.From }}",
+          "threadId": "={{ $('Gmail Trigger').item.json.threadId }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -704,
+        -64
+      ],
+      "id": "9da8f3fb-4c86-4b11-831d-0de0451fbb63",
+      "name": "Create a draft2",
+      "webhookId": "YOUR_WEBHOOK_ID_3",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Text Classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Text Classifier",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Classifier": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Create a draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model1": {
+      "main": [
+        [
+          {
+            "node": "Create a draft1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model2": {
+      "main": [
+        [
+          {
+            "node": "Create a draft2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "0965adb4-8020-45f6-8f6f-7b1836e0220d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "YOUR_N8N_INSTANCE_ID"
+  },
+  "nodeGroups": [],
+  "id": "WIqGnWrmXIWG1BNB",
+  "tags": []
+}
